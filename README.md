@@ -3,6 +3,8 @@
 > 单卡 16 GB 显存跑 **Qwen4-35B-A3B**（35B 总参 / 3B 激活）的 Basalt 部署说明与实测数据。
 > 测试环境：RTX 5070 Ti 16 GB / i9-10850K / 128 GB DDR4-3200 / Windows 11 / Basalt 0.7.0。
 
+> **2026-12-06 更新**：补充 API Key（`--api-key-file`）、`--vision dynamic` 和 DSH 接入说明；启动脚本已同步。
+
 ---
 
 ## 1. 这套方案是什么
@@ -100,6 +102,8 @@ curl.exe -L -C - --retry 20 --retry-delay 5 --retry-all-errors -o "<MODEL_DIR>\Q
 cd <BASALT_DIR>
 .\bin\basalt.exe serve "<MODEL_DIR>\Qwen4-35B-A3B-NVFP4.basalt" `
   --python python `
+  --api-key-file "<KEY_FILE>" `
+  --vision dynamic `
   --max-context 524288 `
   --kv int8 `
   --vram-reserve-mib 1536 `
@@ -121,6 +125,7 @@ cd <BASALT_DIR>
 ```powershell
 .\bin\basalt.exe serve "<MODEL_DIR>\Qwen4-35B-A3B-NVFP4.basalt" `
   --python python `
+  --vision dynamic `
   --max-context 1048576 `
   --kv int8 `
   --vram-reserve-mib 352 `
@@ -143,6 +148,55 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
 ```
 
 OpenAI 兼容端点：`http://127.0.0.1:8090/v1/chat/completions`（同时提供 Anthropic 兼容接口）。
+
+---
+
+### 4.4 API Key 与 DSH 接入
+
+Basalt 默认不校验 Key。要给 DSH 用，建议打开校验：
+
+1. 生成一行 key，存成文件（例如 `<KEY_FILE>`）；
+2. 启动时加 `--api-key-file "<KEY_FILE>"`；此后 `/v1/*` 需要  
+   `Authorization: Bearer <KEY>` 或 `x-api-key: <KEY>`；
+3. DSH 的 `basalt` provider 配置：
+
+```yaml
+basalt:
+  displayName: basalt
+  apiKeyEnv: BASALT_API_KEY
+  api: openai-completions
+  baseURL: http://127.0.0.1:8090/v1
+  models:
+    - id: Qwen4-35B-A3B
+      name: Qwen4-35B-A3B
+      contextWindow: 524288
+      maxTokens: 32768
+      input:
+        - text
+        - image
+```
+
+4. 设置用户环境变量（新进程生效）：
+
+```powershell
+setx BASALT_API_KEY "<KEY>"
+```
+
+5. 重启 DSH，然后双击/运行 Basalt 启动脚本。
+
+验证：
+
+```powershell
+# 不带 key：401
+Invoke-RestMethod http://127.0.0.1:8090/v1/models
+
+# 带 key：200
+$k = (Get-Content "<KEY_FILE>" -Raw).Trim()
+Invoke-RestMethod http://127.0.0.1:8090/v1/models -Headers @{ Authorization = "Bearer $k" }
+```
+
+> **图片输入必须加 `--vision dynamic`**；不加时服务端是 `images=off`，DSH 发图会报  
+> `this server was started without image input (--vision)`。
 
 ---
 
@@ -207,6 +261,8 @@ Strata 那套（保留的精度方案）：Unsloth `UD-Q4_K_XL` GGUF + `engram-Q
 - **CPU 无 AVX-512 警告**：i9-10850K 只有 AVX2，专家 kernel 走 AVX2，属正常。
 - **0.7.0 的 drafter 回归**：官方 changelog 说 Qwen4 带 drafter 时对话/散文比发布前的 main 慢 7–15%，0.7.1 修复；结构化输出不受影响。
 - 长上下文下专家命中率会明显下降（784K 时 30%），这是速度下降的主因。
+- **图片输入需要 `--vision dynamic`**：不加时默认 `images=off`，请求图片会直接报错。
+- **API Key 打开后**，所有 `/v1/*` 请求（包括 `/v1/models`）都要带 `Authorization: Bearer` 或 `x-api-key`。
 
 ---
 
