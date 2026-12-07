@@ -1,8 +1,8 @@
-# 启动 Basalt 0.7.0 + Qwen4-35B-A3B（512K 上下文）
-# 用法：.\launch-512k.ps1 -BasaltDir "E:\AI\basalt-v0.7.0-windows-x64" -ModelDir "E:\AI Models\Basalt"
+# 启动 Basalt 0.7.1 + Qwen4-35B-A3B（512K 上下文）
+# 用法：.\launch-512k.ps1 -BasaltDir "E:\AI\basalt-v0.7.1-windows-x64" -ModelDir "E:\AI Models\Basalt"
 # 可选：-ApiKeyFile ".\basalt-api-key.txt"（打开 /v1/* 鉴权）
 param(
-  [string]$BasaltDir = 'E:\AI\basalt-v0.7.0-windows-x64',
+  [string]$BasaltDir = 'E:\AI\basalt-v0.7.1-windows-x64',
   [string]$ModelDir  = 'E:\AI Models\Basalt',
   [string]$ApiKeyFile = '',
   [int]$Port = 8090
