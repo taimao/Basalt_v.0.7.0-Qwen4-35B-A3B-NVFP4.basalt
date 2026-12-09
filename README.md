@@ -1,9 +1,9 @@
-# Basalt 0.7.1 + Qwen4-35B-A3B NVFP4 部署实录
+# Basalt 0.7.2 + Qwen4-35B-A3B NVFP4 部署实录
 
 > 单卡 16 GB 显存跑 **Qwen4-35B-A3B**（35B 总参 / 3B 激活）的 Basalt 部署说明与实测数据。
-> 测试环境：RTX 5070 Ti 16 GB / i9-10850K / 128 GB DDR4-3200 / Windows 11 / Basalt 0.7.1。
+> 测试环境：RTX 5070 Ti 16 GB / i9-10850K / 128 GB DDR4-3200 / Windows 11 / Basalt 0.7.2。
 
-> **2026-12-07 更新**：升级到 Basalt 0.7.1，修复 0.7.0 的 drafter 回归；8K/100K 解码提升约 10%。
+> **2026-12-09 更新**：升级到 Basalt 0.7.2；498K 解码 74.6 → **103.3 tok/s**，预填充 8,257 → **11,144 tok/s**；8K/100K 与 0.7.1 基本持平。
 
 > **2026-12-06 更新**：补充 API Key（`--api-key-file`）、`--vision dynamic` 和 DSH 接入说明；启动脚本已同步。
 
@@ -13,7 +13,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 引擎 | **Basalt 0.7.1**（Windows x64，CUDA 13） |
+| 引擎 | **Basalt 0.7.2**（Windows x64，CUDA 13） |
 | 模型 | **官方 NVFP4 pack**：`jesdga/Qwen4-35B-A3B-Basalt` |
 | 文件 | `Qwen4-35B-A3B-NVFP4.basalt`，34,384,266,479 字节（约 32 GiB） |
 | 量化 | 校准 NVFP4 专家 + int8 dense/head + FP8 超连接 + IQ4_NL ngram |
@@ -62,12 +62,12 @@ NVIDIA R580 或更新（CUDA 13 要求）。
 
 ## 3. 下载
 
-### 3.1 Basalt 0.7.1
+### 3.1 Basalt 0.7.2
 
 从 GitHub Releases 下载：
 
 ```
-basalt-v0.7.1-windows-x64.zip
+basalt-v0.7.2-windows-x64.zip
 ```
 
 解压到例如 `<BASALT_DIR>`（本文命令用这个占位符）。
@@ -208,9 +208,9 @@ Invoke-RestMethod http://127.0.0.1:8090/v1/models -Headers @{ Authorization = "B
 
 | 输入 | 预填充 | 解码 | TTFT | 草稿接受 | 专家命中 |
 |---|---:|---:|---:|---:|---:|
-| 8K | 7,148 tok/s | 164.8 tok/s | 1.2 s | 55% | 97.3% |
-| 100K | 13,614 tok/s | 174.7 tok/s | 7.5 s | 59% | 93.7% |
-| 498K | 8,257 tok/s | 74.6 tok/s | 61.4 s | 69% | 56.3%（0.7.0 实测） |
+| 8K | 8,732 tok/s | 157.7 tok/s | 1.0 s | 61% | 96.3% |
+| 100K | 14,900 tok/s | 169.8 tok/s | 6.8 s | 61% | 95.3% |
+| 498K | 11,144 tok/s | 103.3 tok/s | 44.7 s | 71% | 77.2% |
 | 588K | 5,615 tok/s | 38.1 tok/s | 105.8 s | 71% | 44.8% |
 
 ### 5.2 1M 配置，reserve 352
@@ -236,7 +236,7 @@ Invoke-RestMethod http://127.0.0.1:8090/v1/models -Headers @{ Authorization = "B
 
 Strata 那套（保留的精度方案）：Unsloth `UD-Q4_K_XL` GGUF + `engram-Q8_0` 表，512K，int8 KV，`--kv-resident 32768`，`--vram-reserve-mib 1536`，`effort: xhigh`，MTP 关闭，mmproj 走 CPU。
 
-| 项 | Basalt 0.7.1 官方 pack | Strata Q8 512K |
+| 项 | Basalt 0.7.2 官方 pack | Strata Qwen3.8 IQ3_S（Qwen4 已退役） |
 |---|---|---|
 | 主权重 | 校准 NVFP4 + int8 dense/head | UD-Q4_K_XL GGUF |
 | ngram/PLE 表 | IQ4_NL | **Q8_0（精度更高）** |
@@ -261,7 +261,7 @@ Strata 那套（保留的精度方案）：Unsloth `UD-Q4_K_XL` GGUF + `engram-Q
 
 - **1M 上下文在 16 GB 卡上名不副实**：能启动，但 prompt 超过约 800K 会被 KV 池拒绝；784K 能跑，但预填充只有约 2.3k tok/s。
 - **CPU 无 AVX-512 警告**：i9-10850K 只有 AVX2，专家 kernel 走 AVX2，属正常。
-- **0.7.0 的 drafter 回归已在 0.7.1 修复**：实测 8K/100K 解码比 0.7.0 快约 10%（164.8 / 174.7 tok/s）。
+- **0.7.2 的长上下文提速**：498K 解码从 74.6 提升到 **103.3 tok/s**，预填充从 8,257 提升到 **11,144 tok/s**；短上下文基本持平。
 - 长上下文下专家命中率会明显下降（784K 时 30%），这是速度下降的主因。
 - **图片输入需要 `--vision dynamic`**：不加时默认 `images=off`，请求图片会直接报错。
 - **API Key 打开后**，所有 `/v1/*` 请求（包括 `/v1/models`）都要带 `Authorization: Bearer` 或 `x-api-key`。
